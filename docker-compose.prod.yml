@@ -2,6 +2,7 @@ name: outera-web
 
 services:
   frontend:
+    image: ghcr.io/haikal-cyber/outera-finance-fe:latest
     build: .
     container_name: outera-frontend
     restart: unless-stopped
