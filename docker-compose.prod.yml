@@ -1,0 +1,22 @@
+name: outera-web
+
+services:
+  frontend:
+    build: .
+    container_name: outera-frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:3000/api
+    networks:
+      - outera-net
+      - caddy-net
+    # Tanpa "ports:" — diakses via Caddy (api_backend).
+    # Akses langsung via IP (opsional): "3010:3000"
+
+networks:
+  outera-net:
+    external: true
+    name: outera-net
+  caddy-net:
+    external: true
+    name: api_backend
