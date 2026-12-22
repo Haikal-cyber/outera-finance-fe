@@ -1,0 +1,106 @@
+/* Urutan cascade layer eksplisit: antd meng-inject style-nya dalam @layer antd
+   (via <StyleProvider layer> di antd.tsx). antd ditaruh di atas `base` (preflight
+   tetap bisa di-override komponen antd) tapi di bawah `utilities` — supaya class
+   Tailwind selalu menang atas reset global antd (mis. `a { color: colorLink }`). */
+@layer properties, theme, base, antd, components, utilities;
+
+@import "tailwindcss";
+
+/* Design tokens — nilai diambil dari file Wonder "akuntansi" (Page 1 designTokens).
+   Catatan: brand/lime bernilai biru #2e62ff di desain (nama menyesatkan, nilai ini
+   yang dipakai seluruh artboard sebagai aksen utama). */
+@theme {
+  --color-bo-surface: #ffffff;        /* surface-canvas: kartu/konten */
+  --color-bo-canvas: #f3f4f8;         /* surface-app/stone: background app */
+  --color-bo-sand: #f5f5f5;           /* surface-sand: fill chip dekoratif */
+  --color-bo-cream: #e3ebff;          /* surface-cream: wash aktif nav */
+  --color-bo-accent: #2e62ff;         /* brand/lime: primary, teks aktif */
+  --color-bo-accent-ink: #ffffff;     /* brand/lime-ink */
+  --color-bo-border: #e8eaf0;         /* border-rule */
+  --color-bo-border-strong: #595959;  /* border-strong (outline button saja) */
+  --color-bo-ink: #17191f;            /* text-ink / text-body */
+  --color-bo-muted: #6b7280;          /* text-muted */
+  --color-bo-receding: #999999;       /* text-receding */
+  --color-bo-success: #288a26;
+  --color-bo-warning: #d48806;
+  --color-bo-danger: #cb272f;
+  --color-bo-info: #3ba6f1;
+  --color-bo-scrim: #17191f73;        /* overlay-scrim */
+  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bo-canvas);
+  color: var(--color-bo-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* antd static API (message.success, Modal.confirm, dst.) me-render di root terpisah
+   dari <StyleProvider layer> — reset `a { color: colorLink }` bawaannya ter-inject
+   TANPA layer sehingga mengalahkan semua class Tailwind (nav/sidebar ikut biru).
+   Rule unlayered `html a` (0-0-2) mengalahkan `a` antd (0-0-1), lalu `revert-layer`
+   mengembalikan pewarnaan ke layer utilities/antd yang seharusnya menang. */
+html a,
+html a:hover,
+html a:active {
+  color: revert-layer;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+}
+
+/* Header tabel — Title Case, bold, strip abu sangat tipis, padding vertikal
+   lebih lega dari sel isi (referensi Wonder: "Tanggal Order / Deskripsi / Periode"). */
+thead tr {
+  background: #f6f7f9;
+}
+thead th {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-bo-ink);
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+}
+/* Garis "|" pendek antar kolom header — gradient 1px×16px terpusat di tepi kiri. */
+thead th:not(:first-child) {
+  background-image: linear-gradient(var(--color-bo-border), var(--color-bo-border));
+  background-size: 1px 16px;
+  background-repeat: no-repeat;
+  background-position: left center;
+}
+
+/* Header tabel berbasis grid (kartu alokasi/rincian). Pasangkan dengan
+   -mx-[18px] px-[18px] untuk bleed sampai tepi kartu ber-padding 18px. */
+.bo-thead {
+  background: #f6f7f9;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-bo-ink);
+}
+.bo-thead > * {
+  text-align: left;
+  justify-self: stretch;
+}
+.bo-thead > *:not(:first-child):not(:empty) {
+  background-image: linear-gradient(var(--color-bo-border), var(--color-bo-border));
+  background-size: 1px 16px;
+  background-repeat: no-repeat;
+  background-position: left center;
+  padding-left: 10px;
+}
