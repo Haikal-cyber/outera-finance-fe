@@ -1,27 +1,116 @@
 "use client";
 
-import { Alert, Button, DatePicker, Form, Input, Result, Select, Steps, Switch } from "antd";
+import { Alert, Button, ConfigProvider, Form, Input, Select, Upload } from "antd";
+import { Building2, ChevronDown, UploadCloud } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import dayjs from "dayjs";
+import { Fragment, useState } from "react";
 import { api } from "@/lib/fetcher";
+import { cn } from "@/lib/cn";
+import { AuthShell } from "@/components/auth-shell";
 
-interface CompanyForm {
+const STEP_META = [
+  {
+    headline: (
+      <>
+        Setup perusahaan
+        <br />
+        Anda.
+      </>
+    ),
+    subline: "Tiga langkah singkat untuk menyiapkan workspace akuntansi perusahaan Anda.",
+    card: "max-w-[540px]",
+  },
+  {
+    headline: (
+      <>
+        Atur preferensi
+        <br />
+        akuntansi Anda.
+      </>
+    ),
+    subline: "Basis akuntansi, mata uang, dan format tanggal — semua bisa diubah nanti di Settings.",
+    card: "max-w-[540px]",
+  },
+  {
+    headline: (
+      <>
+        Pilih template
+        <br />
+        Chart of Accounts.
+      </>
+    ),
+    subline:
+      "Mulai dari template akun standar untuk jenis usaha Anda — bisa diedit kapan saja.",
+    card: "max-w-[640px]",
+  },
+];
+
+const STEP_TITLES = ["Organisasi", "Preferensi", "Akun & COA"];
+
+const COA_TEMPLATES = [
+  { key: "jasa", label: "Jasa & Konsultan", sub: "98 akun · untuk firma jasa/konsultan" },
+  { key: "dagang", label: "Perdagangan / Eceran", sub: "132 akun · untuk toko/distributor" },
+  { key: "manufaktur", label: "Manufaktur Ringan", sub: "156 akun · untuk produsen kecil" },
+  { key: "kustom", label: "Kustom (mulai kosong)", sub: "0 akun · buat sendiri" },
+];
+
+/** Jenis usaha (step 1) → preselect template COA (step 3). */
+const JENIS_USAHA_OPTIONS = [
+  { value: "jasa", label: "Jasa Profesional", template: "jasa" },
+  { value: "dagang", label: "Perdagangan / Eceran", template: "dagang" },
+  { value: "manufaktur", label: "Manufaktur", template: "manufaktur" },
+  { value: "lainnya", label: "Lainnya", template: "kustom" },
+];
+
+function Stepper({ current }: { current: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      {STEP_TITLES.map((title, i) => (
+        <Fragment key={title}>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "flex size-5 items-center justify-center rounded-full text-[10px] font-medium",
+                i <= current
+                  ? "bg-bo-accent text-bo-accent-ink"
+                  : "border border-bo-border-strong text-bo-receding",
+              )}
+            >
+              {i < current ? "✓" : i + 1}
+            </span>
+            <span className={cn("text-xs", i <= current ? "font-medium" : "text-bo-receding")}>
+              {title}
+            </span>
+          </div>
+          {i < STEP_TITLES.length - 1 && (
+            <div className={cn("h-px flex-1", i < current ? "bg-bo-accent" : "bg-bo-border")} />
+          )}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+interface OrgForm {
   name: string;
-  legal_name?: string;
+  jenis_usaha?: string;
   npwp?: string;
 }
 
 interface PrefsForm {
   basis: string;
-  inventory_method: string;
-  fiscal_year_start?: dayjs.Dayjs;
-  pkp_status: boolean;
+  currency: string;
+  date_format: string;
+  language: string;
 }
 
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const [companyId, setCompanyId] = useState<string>();
+  const [companyName, setCompanyName] = useState<string>();
+  const [logoName, setLogoName] = useState<string>();
+  const [template, setTemplate] = useState("jasa");
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
 
@@ -38,11 +127,11 @@ export default function OnboardingPage() {
     }
   }
 
-  const createCompany = (v: CompanyForm) =>
+  const createCompany = (v: OrgForm) =>
     run(async () => {
       const company = await api<{ id: string }>("onboarding/company", {
         method: "POST",
-        body: JSON.stringify(v),
+        body: JSON.stringify({ name: v.name, npwp: v.npwp || undefined }),
       });
       const res = await fetch("/api/company", {
         method: "POST",
@@ -50,123 +139,277 @@ export default function OnboardingPage() {
         body: JSON.stringify({ company_id: company.id }),
       });
       if (!res.ok) throw new Error("Gagal memilih perusahaan");
+      setCompanyId(company.id);
+      setCompanyName(v.name);
+      const match = JENIS_USAHA_OPTIONS.find((o) => o.value === v.jenis_usaha);
+      if (match) setTemplate(match.template);
     }, 1);
 
   const savePrefs = (v: PrefsForm) =>
-    run(
-      () =>
-        api("onboarding/preferences", {
+    run(async () => {
+      let cid = companyId;
+      let cname = companyName;
+      if (!cid || !cname) {
+        const res = await fetch("/api/company");
+        const d = (await res.json()) as {
+          current: string | null;
+          data: { id: string; name: string }[];
+        };
+        cid ??= d.current ?? d.data?.[0]?.id;
+        cname ??= d.data?.find((c) => c.id === cid)?.name;
+      }
+      await api("onboarding/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ basis: v.basis }),
+      });
+      // UpdateCompanyDto mewarisi `name` yang required — sertakan selalu.
+      if (cid && cname) {
+        await api(`companies/${cid}`, {
           method: "PUT",
           body: JSON.stringify({
-            basis: v.basis,
-            inventory_method: v.inventory_method,
-            fiscal_year_start: v.fiscal_year_start?.format("YYYY-MM-DD"),
-            pkp_status: v.pkp_status,
+            name: cname,
+            base_currency: v.currency,
+            date_format: v.date_format,
           }),
-        }),
-      2,
-    );
+        });
+      }
+    }, 2);
 
-  const seedCoa = () =>
-    run(() => api("onboarding/coa-template", { method: "POST", body: JSON.stringify({ template: "standard" }) }), 3);
+  const finish = () =>
+    run(async () => {
+      // MVP: backend hanya punya template 'standard' — pilihan lain ikut template itu.
+      if (template !== "kustom") {
+        await api("onboarding/coa-template", {
+          method: "POST",
+          body: JSON.stringify({ template: "standard" }),
+        });
+      }
+      router.push("/app");
+    }, 2);
+
+  const meta = STEP_META[step];
+  const backBtn = (label: string, onClick: () => void) => (
+    <button type="button" onClick={onClick} className="text-sm font-medium text-bo-info">
+      {label}
+    </button>
+  );
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bo-canvas p-6">
-      <div className="w-full max-w-lg rounded-xl border border-bo-border bg-bo-surface p-8">
-        <div className="mb-6">
-          <div className="font-display text-lg font-semibold">Outera</div>
-          <h1 className="mt-4 font-display text-xl font-semibold">Siapkan perusahaan Anda</h1>
-          <p className="mt-1 text-sm text-bo-muted">Tiga langkah singkat untuk mulai mencatat.</p>
+    <AuthShell headline={meta.headline} subline={meta.subline} cardClassName={meta.card}>
+      <Stepper current={step} />
+      <h2 className="mt-5 text-2xl leading-normal tracking-[-0.24px]">
+        {step === 0 && "Selamat datang! Buat perusahaan Anda"}
+        {step === 1 && "Preferensi akuntansi"}
+        {step === 2 && "Pilih template Chart of Accounts"}
+      </h2>
+      <p className="mt-1.5 text-[13px] text-bo-muted">
+        {step === 0 && "Langkah 1 dari 3 — data dapat diubah nanti di Settings."}
+        {step === 1 && "Langkah 2 dari 3 — dapat diubah nanti di Settings."}
+        {step === 2 && "Langkah 3 dari 3 — ≈120 akun standar, bisa diedit."}
+      </p>
+
+      <ConfigProvider
+        theme={{ token: { colorBorder: "#595959", controlHeight: 44, borderRadius: 10 } }}
+      >
+        <div className="mt-6 flex flex-col gap-3.5">
+          {error && <Alert type="error" message={error} showIcon />}
+
+          {step === 0 && (
+            <Form<OrgForm> onFinish={createCompany} requiredMark={false} className="contents">
+              <div>
+                <label htmlFor="name" className="mb-1.5 block text-xs font-medium">
+                  Nama Perusahaan
+                </label>
+                <Form.Item
+                  name="name"
+                  className="mb-0"
+                  rules={[{ required: true, message: "Nama perusahaan wajib diisi" }]}
+                >
+                  <Input
+                    id="name"
+                    placeholder="PT Contoh Jaya"
+                    prefix={<Building2 size={15} className="text-bo-receding" />}
+                    className="px-3.5 text-[13px]"
+                  />
+                </Form.Item>
+              </div>
+              <div>
+                <label htmlFor="jenis_usaha" className="mb-1.5 block text-xs font-medium">
+                  Jenis Usaha
+                </label>
+                <Form.Item name="jenis_usaha" className="mb-0">
+                  <Select
+                    id="jenis_usaha"
+                    placeholder="Pilih jenis usaha"
+                    className="w-full text-[13px]"
+                    suffix={<ChevronDown size={14} className="text-bo-receding" />}
+                    options={JENIS_USAHA_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                  />
+                </Form.Item>
+              </div>
+              <div>
+                <label htmlFor="npwp" className="mb-1.5 block text-xs font-medium">
+                  NPWP
+                </label>
+                <Form.Item name="npwp" className="mb-0">
+                  <Input
+                    id="npwp"
+                    placeholder="01.234.567.8-901.000 (opsional)"
+                    className="px-3.5 text-[13px]"
+                  />
+                </Form.Item>
+              </div>
+              <Upload
+                className="block w-full [&_.ant-upload-select]:block [&_.ant-upload-select]:w-full"
+                accept="image/*"
+                maxCount={1}
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  setLogoName(file.name);
+                  return false;
+                }}
+              >
+                <div className="flex h-[72px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-[10px] border border-dashed border-bo-border-strong">
+                  <UploadCloud size={15} className="text-bo-receding" />
+                  <span className="text-xs text-bo-muted">
+                    {logoName ?? "Upload logo perusahaan "}
+                    {!logoName && <span className="text-bo-receding">(opsional)</span>}
+                  </span>
+                </div>
+              </Upload>
+              <div className="mt-1.5 flex items-center justify-between">
+                {backBtn("Lewati", () => router.push("/app"))}
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  loading={loading}
+                  className="h-[46px] rounded-full px-8 text-sm font-medium"
+                >
+                  Lanjut
+                </Button>
+              </div>
+            </Form>
+          )}
+
+          {step === 1 && (
+            <Form<PrefsForm>
+              onFinish={savePrefs}
+              requiredMark={false}
+              className="contents"
+              initialValues={{
+                basis: "accrual",
+                currency: "IDR",
+                date_format: "DD/MM/YYYY",
+                language: "id",
+              }}
+            >
+              {(
+                [
+                  {
+                    name: "basis",
+                    label: "Basis Akuntansi",
+                    options: [
+                      { value: "accrual", label: "Akrual" },
+                      { value: "cash", label: "Kas" },
+                    ],
+                  },
+                  {
+                    name: "currency",
+                    label: "Mata Uang",
+                    options: [
+                      { value: "IDR", label: "IDR — Rupiah" },
+                      { value: "USD", label: "USD — Dollar" },
+                    ],
+                  },
+                  {
+                    name: "date_format",
+                    label: "Format Tanggal",
+                    options: [
+                      { value: "DD/MM/YYYY", label: "DD/MM/YYYY" },
+                      { value: "YYYY-MM-DD", label: "YYYY-MM-DD" },
+                    ],
+                  },
+                  {
+                    name: "language",
+                    label: "Bahasa",
+                    options: [{ value: "id", label: "Bahasa Indonesia" }],
+                  },
+                ] as const
+              ).map((f) => (
+                <div key={f.name}>
+                  <label htmlFor={f.name} className="mb-1.5 block text-xs font-medium">
+                    {f.label}
+                  </label>
+                  <Form.Item name={f.name} className="mb-0" rules={[{ required: true }]}>
+                    <Select
+                      id={f.name}
+                      className="w-full text-[13px]"
+                      suffix={<ChevronDown size={14} className="text-bo-receding" />}
+                      options={[...f.options]}
+                    />
+                  </Form.Item>
+                </div>
+              ))}
+              <div className="mt-1.5 flex items-center justify-between">
+                {backBtn("Kembali", () => setStep(0))}
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  loading={loading}
+                  className="h-[46px] rounded-full px-8 text-sm font-medium"
+                >
+                  Lanjut
+                </Button>
+              </div>
+            </Form>
+          )}
+
+          {step === 2 && (
+            <>
+              <div className="flex flex-col gap-2.5">
+                {COA_TEMPLATES.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setTemplate(t.key)}
+                    className={cn(
+                      "flex items-center gap-3 rounded-[10px] border bg-bo-surface px-4 py-3 text-left",
+                      template === t.key ? "border-bo-accent" : "border-bo-border-strong",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex size-4 shrink-0 items-center justify-center rounded-full border-2",
+                        template === t.key ? "border-bo-accent" : "border-bo-border-strong",
+                      )}
+                    >
+                      {template === t.key && <span className="size-1.5 rounded-full bg-bo-accent" />}
+                    </span>
+                    <span className="flex-1">
+                      <span className="block text-sm font-medium">{t.label}</span>
+                      <span className="block text-xs text-bo-muted">{t.sub}</span>
+                    </span>
+                    {template === t.key && (
+                      <span className="text-[10px] font-medium text-bo-accent">Dipilih</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-6 flex items-center justify-between">
+                {backBtn("Kembali", () => setStep(1))}
+                <Button
+                  type="primary"
+                  loading={loading}
+                  onClick={finish}
+                  className="h-[46px] rounded-full px-8 text-sm font-medium"
+                >
+                  Selesai &amp; Buka Dashboard
+                </Button>
+              </div>
+            </>
+          )}
         </div>
-
-        <Steps
-          size="small"
-          current={step}
-          items={[{ title: "Perusahaan" }, { title: "Preferensi" }, { title: "Bagan Akun" }, { title: "Selesai" }]}
-          className="mb-6"
-        />
-
-        {error && <Alert type="error" message={error} showIcon className="mb-4" />}
-
-        {step === 0 && (
-          <Form<CompanyForm> layout="vertical" onFinish={createCompany} requiredMark={false}>
-            <Form.Item name="name" label="Nama Perusahaan" rules={[{ required: true, message: "Wajib diisi" }]}>
-              <Input size="large" placeholder="PT Contoh Jaya" />
-            </Form.Item>
-            <Form.Item name="legal_name" label="Nama Legal (opsional)">
-              <Input size="large" placeholder="PT Contoh Jaya Indonesia" />
-            </Form.Item>
-            <Form.Item name="npwp" label="NPWP (opsional)">
-              <Input size="large" placeholder="01.234.567.8-999.000" />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" size="large" loading={loading} block>
-              Lanjut
-            </Button>
-          </Form>
-        )}
-
-        {step === 1 && (
-          <Form<PrefsForm>
-            layout="vertical"
-            onFinish={savePrefs}
-            requiredMark={false}
-            initialValues={{ basis: "accrual", inventory_method: "average", pkp_status: false }}
-          >
-            <Form.Item name="basis" label="Basis Akuntansi" rules={[{ required: true }]}>
-              <Select
-                size="large"
-                options={[
-                  { value: "accrual", label: "Akrual" },
-                  { value: "cash", label: "Kas" },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="inventory_method" label="Metode Persediaan" rules={[{ required: true }]}>
-              <Select
-                size="large"
-                options={[
-                  { value: "average", label: "Rata-rata (Weighted Average)" },
-                  { value: "fifo", label: "FIFO" },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="fiscal_year_start" label="Awal Tahun Fiskal (opsional)">
-              <DatePicker size="large" className="w-full" placeholder="Pilih tanggal" />
-            </Form.Item>
-            <Form.Item name="pkp_status" label="Terdaftar PKP" valuePropName="checked">
-              <Switch />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" size="large" loading={loading} block>
-              Lanjut
-            </Button>
-          </Form>
-        )}
-
-        {step === 2 && (
-          <div>
-            <p className="mb-6 text-sm text-bo-muted">
-              Buat bagan akun (Chart of Accounts) dari template standar Indonesia — sekitar 40 akun meliputi kas,
-              piutang, hutang, modal, pendapatan, dan beban.
-            </p>
-            <Button type="primary" size="large" loading={loading} onClick={seedCoa} block>
-              Gunakan Template Standar
-            </Button>
-          </div>
-        )}
-
-        {step === 3 && (
-          <Result
-            status="success"
-            title="Perusahaan siap digunakan"
-            subTitle="Bagan akun sudah dibuat. Anda bisa mulai mencatat transaksi."
-            extra={
-              <Button type="primary" size="large" onClick={() => router.push("/app")}>
-                Masuk ke Dashboard
-              </Button>
-            }
-          />
-        )}
-      </div>
-    </div>
+      </ConfigProvider>
+    </AuthShell>
   );
 }

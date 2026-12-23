@@ -9,7 +9,7 @@ const CO_MAX_AGE = 30 * 24 * 3600;
 
 type CookieStore = Awaited<ReturnType<typeof cookies>>;
 
-export function setAuthCookies(store: CookieStore, tokens: TokenPair) {
+export function setAuthCookies(store: CookieStore, tokens: TokenPair, remember = true) {
   const opts = {
     httpOnly: true,
     sameSite: "lax" as const,
@@ -17,7 +17,8 @@ export function setAuthCookies(store: CookieStore, tokens: TokenPair) {
     secure: process.env.NODE_ENV === "production",
   };
   store.set(COOKIE_AT, tokens.access_token, { ...opts, maxAge: tokens.expires_in ?? AT_MAX_AGE });
-  store.set(COOKIE_RT, tokens.refresh_token, { ...opts, maxAge: RT_MAX_AGE });
+  // remember=false → session cookie (hilang saat browser ditutup), bukan 30 hari
+  store.set(COOKIE_RT, tokens.refresh_token, { ...opts, maxAge: remember ? RT_MAX_AGE : undefined });
 }
 
 export function setCompanyCookie(store: CookieStore, companyId: string) {

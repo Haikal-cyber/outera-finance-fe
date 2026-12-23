@@ -13,7 +13,14 @@ export async function POST(req: NextRequest) {
   const data = await res.json();
   if (!res.ok) return NextResponse.json(data, { status: res.status });
 
+  const remember = (() => {
+    try {
+      return JSON.parse(body).remember !== false;
+    } catch {
+      return true;
+    }
+  })();
   const store = await cookies();
-  setAuthCookies(store, data as TokenPair);
+  setAuthCookies(store, data as TokenPair, remember);
   return NextResponse.json({ ok: true });
 }
