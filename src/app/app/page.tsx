@@ -39,21 +39,6 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Kas per akun */}
-      {(isLoading || (data?.cash_accounts.length ?? 0) > 0) && (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {isLoading
-            ? [0, 1].map((i) => <Skeleton key={i} active paragraph={{ rows: 1 }} />)
-            : data?.cash_accounts.map((c) => (
-                <div key={c.id} className="rounded-xl border border-bo-border bg-bo-surface p-4">
-                  <div className="text-xs text-bo-muted">{c.name}</div>
-                  <div className="mt-1 text-base font-semibold text-bo-ink">{rp(c.balance)}</div>
-                  <div className="mt-0.5 text-[11px] text-bo-receding">{c.type}</div>
-                </div>
-              ))}
-        </div>
-      )}
-
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Piutang jatuh tempo */}
         <Panel title="Piutang Jatuh Tempo" subtitle="7 hari ke depan" actions={

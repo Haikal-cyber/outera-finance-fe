@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useCompanies, useMe, useSelectCompany } from "@/lib/hooks";
-import { isGroup, NAV, type NavGroup, type NavItem } from "./nav";
+import { ALL_ROUTES, isGroup, NAV, type NavGroup, type NavItem } from "./nav";
 /** Ikon aksi cepat — chip rounded-square biru + glyph putih, khas Outera (selaras LogoMark). */
 function ActionIcon({ children }: { children: React.ReactNode }) {
   return (
@@ -18,8 +18,18 @@ function ActionIcon({ children }: { children: React.ReactNode }) {
   );
 }
 
-const isActive = (pathname: string, href?: string) =>
-  !!href && (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
+const matchesHref = (pathname: string, href?: string) =>
+  !!href &&
+  (href === "/app"
+    ? pathname === "/app"
+    : pathname === href || pathname.startsWith(`${href}/`));
+
+// Hanya satu item aktif: href dengan prefix-match terpanjang menang,
+// agar "/app/settings" tidak ikut aktif di halaman "/app/settings/users".
+const activeHref = (pathname: string) =>
+  ALL_ROUTES.filter((h) => matchesHref(pathname, h)).sort((a, b) => b.length - a.length)[0];
+
+const isActive = (pathname: string, href?: string) => !!href && href === activeHref(pathname);
 
 const groupActive = (pathname: string, g: NavGroup) =>
   g.items.some((i) => isActive(pathname, i.href));

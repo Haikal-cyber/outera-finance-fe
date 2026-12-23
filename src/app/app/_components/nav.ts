@@ -151,7 +151,7 @@ export const NAV: NavEntry[] = [
       { label: "Accounting Policy", href: "/app/settings/policy", icon: ScrollText },
       { label: "Tax Config", href: "/app/settings/tax", icon: Percent },
       { label: "Numbering", href: "/app/settings/numbering", icon: Hash },
-      { label: "Subscription", href: "/app/settings/subscription", icon: Crown },
+      { label: "Subscription", icon: Crown, disabled: true },
       { label: "Pajak", href: "/app/tax", icon: Receipt },
       { label: "Audit Trail", href: "/app/audit", icon: History },
     ],
