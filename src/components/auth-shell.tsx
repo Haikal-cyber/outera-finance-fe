@@ -26,7 +26,7 @@ export function AuthShell({
           <p className="mt-4 max-w-[380px] text-sm leading-[1.6] text-bo-muted">{subline}</p>
         </div>
         <div className="text-[11px] text-bo-receding">
-          © {new Date().getFullYear()} Outera · Pembukuan yang rapi, bisnis yang tenang.
+          © 2024 Outera · Pembukuan yang rapi, bisnis yang tenang.
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center p-6">

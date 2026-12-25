@@ -80,14 +80,12 @@ export default function LoginPage() {
     <AuthShell
       headline={
         <>
-          Akuntansi yang
+          Kendalikan keuangan.
           <br />
-          tenang untuk bisnis
-          <br />
-          Anda.
+          Kembangkan bisnis.
         </>
       }
-      subline="Invoice, jurnal, piutang, dan laporan keuangan dalam satu tempat — jelas, akurat, dan siap diaudit."
+      subline="Invoice, jurnal, piutang, dan laporan keuangan dalam satu platform. Semua tercatat, terpantau, dan terkelola."
     >
       <h2 className="text-2xl leading-normal tracking-[-0.24px]">Masuk ke akun Anda</h2>
       <p className="mt-1.5 text-[13px] text-bo-muted">Lanjutkan ke workspace perusahaan Anda.</p>
